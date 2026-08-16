@@ -838,7 +838,7 @@ class WanPipeline(DiffusionPipeline):
         ground_latent_count = 0
         if cot:
             # latent grounding segment length from pixel-space reasoning_frames (used only when cot=True)
-            ground_latent_count = 1 if reasoning_frames <= 1 else (reasoning_frames - 1) // compression_ratio + 1
+            ground_latent_count = 0 if reasoning_frames == 0 else (1 if reasoning_frames <= 1 else (reasoning_frames - 1) // compression_ratio + 1)
             if other_first_frame is not None:
                 source_condition_latent_count = condition_count if not future_prediction_mode else source_condition_latents
                 latents = self.prepare_motion_transfer_latents(
@@ -869,9 +869,15 @@ class WanPipeline(DiffusionPipeline):
                     latents,
                 )
             if use_motion_transfer_temporal_positions:
+                if ground_latent_count > 0:
+                    seg_frames = (source_frames, reasoning_frames, target_frames)
+                    seg_latent_lengths = (condition_count, ground_latent_count, target_latent_count)
+                else:
+                    seg_frames = (source_frames, target_frames)
+                    seg_latent_lengths = (condition_count, target_latent_count)
                 motion_transfer_temporal_positions = self.build_motion_transfer_temporal_indices(
-                    segment_frames=(source_frames, reasoning_frames, target_frames),
-                    segment_latent_lengths=(condition_count, ground_latent_count, target_latent_count),
+                    segment_frames=seg_frames,
+                    segment_latent_lengths=seg_latent_lengths,
                     device=device,
                     segment_gap=rope_segment_gap,
                     temporal_index_mode=motion_transfer_temporal_index_mode,
@@ -944,7 +950,7 @@ class WanPipeline(DiffusionPipeline):
             temporal_position_indices_meta = None
             if (repeat_rope or cot) and video is not None:
                 frame_split_indices_meta = [int(condition_count)]
-                if cot:
+                if cot and ground_latent_count > 0:
                     ground_frame_indices_meta = [[int(condition_count), int(condition_count + ground_latent_count)]]
             if motion_transfer_temporal_positions is not None:
                 temporal_position_indices_meta = motion_transfer_temporal_positions.detach().cpu().tolist()
@@ -1041,7 +1047,7 @@ class WanPipeline(DiffusionPipeline):
                         temporal_position_indices = None
                         if (repeat_rope or cot) and video is not None:
                             frame_split_indices = [condition_count] * latent_model_input.shape[0]
-                            if cot:
+                            if cot and ground_latent_count > 0:
                                 ground_frame_indices = [
                                     (condition_count, condition_count + ground_latent_count)
                                 ] * latent_model_input.shape[0]

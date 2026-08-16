@@ -253,6 +253,7 @@ run_one \
   --motion_transfer_temporal_index_mode shared_source_ground \
   --triplet_attention_mode full_self_attention
 
+# Old noflow (keeps 3-segment, fills flow with noise):
 # run_one \
 #   "noflow" \
 #   "${NOFLOW_TRAIN_DIR}" \
@@ -261,6 +262,18 @@ run_one \
 #   --motion_transfer_temporal_index_mode shared_source_ground \
 #   --triplet_attention_mode source_self_only \
 #   --no_flow_reasoning
+
+# New noflow (removes flow segment entirely, 2-segment source+target):
+NOFLOW_NOSEG_TRAIN_DIR="${NOFLOW_NOSEG_TRAIN_DIR:-${ROOT_DIR}/ablation/noflow_nosegment}"
+run_one \
+  "noflow_nosegment" \
+  "${NOFLOW_NOSEG_TRAIN_DIR}" \
+  "$((MASTER_PORT_BASE + 3))" \
+  --num_frames 50 \
+  --reasoning_frames 0 \
+  --rope_segment_gap 5 \
+  --motion_transfer_temporal_index_mode shared_source_ground \
+  --triplet_attention_mode source_self_only
 
 run_one \
   "noropegap" \

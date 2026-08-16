@@ -8,7 +8,7 @@ export CACHED_DATA_DIR="${CACHED_DATA_DIR:-/mnt/dataset/yumi/wzk/robot_MT/VideoC
 export CACHED_DATA_META="${CACHED_DATA_META:-${CACHED_DATA_DIR}/manifest.json}"
 # export OUTPUT_DIR="${OUTPUT_DIR:-/mnt/dataset/yumi/wzk/robot_MT/VideoCoF/ssv2_finetune}"
 export OUTPUT_DIR="${OUTPUT_DIR:-/mnt/dataset/yumi/wzk/robot_MT/VideoCoF/bridgev2_ssv2_robotwin_human2robot_v2}"
-export NUM_GPUS="${NUM_GPUS:-8}"
+export NUM_GPUS="${NUM_GPUS:-4}"
 export ROPE_SEGMENT_GAP="${ROPE_SEGMENT_GAP:-5}"
 export NUM_EPOCHS="${NUM_EPOCHS:-4}"
 export TRACKER_BACKEND="${TRACKER_BACKEND:-wandb}"
@@ -32,7 +32,7 @@ accelerate launch --num_processes="${NUM_GPUS}" --mixed_precision="bf16" scripts
   --tracker_run_name="${WANDB_RUN_NAME}" \
   --tracker_resume "${WANDB_RESUME}" \
   --source_frames=25 \
-  --reasoning_frames=25 \
+  --reasoning_frames=0 \
   --target_frames=25 \
   --use_motion_transfer_temporal_positions \
   --motion_transfer_temporal_index_mode="shared_source_ground" \

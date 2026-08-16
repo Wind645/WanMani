@@ -444,7 +444,10 @@ def compute_segment_latent_counts(pipeline, args):
     source_latent_count = 1 if args.source_frames == 1 else (args.source_frames - 1) // compression_ratio + 1
     ground_frames = args.reasoning_frames
     target_frames = max(args.num_frames - args.source_frames - args.reasoning_frames, 1)
-    ground_latent_count = 1 if ground_frames <= 1 else (ground_frames - 1) // compression_ratio + 1
+    if ground_frames == 0:
+        ground_latent_count = 0
+    else:
+        ground_latent_count = 1 if ground_frames <= 1 else (ground_frames - 1) // compression_ratio + 1
     target_latent_count = 1 if target_frames <= 1 else (target_frames - 1) // compression_ratio + 1
     return source_latent_count, ground_latent_count, target_latent_count, target_frames
 
@@ -477,13 +480,15 @@ def build_cache_mode_latents(
             dtype=weight_dtype,
         )
         src_latents = torch.cat([src_latents[:, :, :source_keep_count], source_tail_noise], dim=2)
-    # Cache inference always denoises the reasoning segment from fresh noise.
-    ground_block = torch.randn(
-        (batch_size, latent_channels, ground_latent_count, latent_h, latent_w),
-        generator=generator,
-        device=device,
-        dtype=weight_dtype,
-    )
+    if ground_latent_count > 0:
+        ground_block = torch.randn(
+            (batch_size, latent_channels, ground_latent_count, latent_h, latent_w),
+            generator=generator,
+            device=device,
+            dtype=weight_dtype,
+        )
+    else:
+        ground_block = None
     if target_anchor_latents is not None:
         anchor_latent = target_anchor_latents.to(device=device, dtype=weight_dtype)
         if anchor_latent.dim() == 4:
@@ -504,7 +509,10 @@ def build_cache_mode_latents(
         target_latents = torch.cat([anchor_latent, target_noise], dim=2)
     else:
         target_latents = anchor_latent[:, :, :target_latent_count]
-    return torch.cat([src_latents, ground_block, target_latents], dim=2)
+    if ground_block is not None:
+        return torch.cat([src_latents, ground_block, target_latents], dim=2)
+    else:
+        return torch.cat([src_latents, target_latents], dim=2)
 
 
 def align_handtrack_source_latents(

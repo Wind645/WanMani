@@ -403,8 +403,8 @@ def parse_args():
         raise ValueError("--use_ema is only supported together with --use_lora.")
     if args.train_batch_size < 1:
         raise ValueError("--train_batch_size must be >= 1")
-    if args.reasoning_frames < 1:
-        raise ValueError("--reasoning_frames must be >= 1")
+    if args.reasoning_frames < 0:
+        raise ValueError("--reasoning_frames must be >= 0")
     if not 0.0 <= args.source_future_noise_prob <= 1.0:
         raise ValueError("--source_future_noise_prob must be in [0, 1]")
     if args.source_future_noise_latents < 0:
@@ -537,10 +537,13 @@ def build_videocof_latents(batch, vae, args, weight_dtype, device):
     )
 
 
-def load_cached_batch(batch, weight_dtype, device, no_flow_reasoning=False):
+def load_cached_batch(batch, weight_dtype, device, no_flow_reasoning=False, reasoning_frames=25):
     src_latents = batch["src_latents"].to(device=device, dtype=weight_dtype, non_blocking=True)
     tgt_latents = batch["tgt_latents"].to(device=device, dtype=weight_dtype, non_blocking=True)
-    if no_flow_reasoning:
+    if reasoning_frames == 0:
+        ground_latents = src_latents[:, :, :0]  # empty tensor with 0 frames
+        full_latents = torch.cat([src_latents, tgt_latents], dim=2)
+    elif no_flow_reasoning:
         cached_ground_latents = batch["ground_latents"].to(device=device, dtype=weight_dtype, non_blocking=True)
         ground_latents = torch.randn(
             cached_ground_latents.shape,
@@ -1240,6 +1243,7 @@ def main():
                             weight_dtype=weight_dtype,
                             device=accelerator.device,
                             no_flow_reasoning=args.no_flow_reasoning,
+                            reasoning_frames=args.reasoning_frames,
                         )
                 else:
                     if args.low_vram:
@@ -1339,12 +1343,21 @@ def main():
 
                 seq_len = compute_seq_len(unwrap_model(accelerator, transformer, is_compiled_module), full_latents)
                 frame_split_indices = [condition_count] * batch_size
-                ground_frame_indices = [(condition_count, condition_count + ground_count)] * batch_size
+                if ground_count > 0:
+                    ground_frame_indices = [(condition_count, condition_count + ground_count)] * batch_size
+                else:
+                    ground_frame_indices = None
                 temporal_position_indices = None
                 if args.use_motion_transfer_temporal_positions:
+                    if ground_count > 0:
+                        seg_frames = (args.source_frames, args.reasoning_frames, args.target_frames)
+                        seg_latent_lengths = (condition_count, ground_count, tgt_latents.shape[2])
+                    else:
+                        seg_frames = (args.source_frames, args.target_frames)
+                        seg_latent_lengths = (condition_count, tgt_latents.shape[2])
                     temporal_position_indices = build_motion_transfer_temporal_indices(
-                        segment_frames=(args.source_frames, args.reasoning_frames, args.target_frames),
-                        segment_latent_lengths=(condition_count, ground_count, tgt_latents.shape[2]),
+                        segment_frames=seg_frames,
+                        segment_latent_lengths=seg_latent_lengths,
                         device=accelerator.device,
                         segment_gap=args.rope_segment_gap,
                         temporal_index_mode=args.motion_transfer_temporal_index_mode,
